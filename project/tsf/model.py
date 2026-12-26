@@ -208,7 +208,9 @@ def jackknife_angle(p: Truck) -> float:
     Beyond it, phi_1 grows whatever the steering does (the trailers behind do not affect
     phi_1). pi/2 if full steering recovers every angle below pi/2."""
     # TODO: the steady-state hitch angle at full lock, u = u_max (a root for brentq)
-    raise NotImplementedError('TODO: the steady-state hitch angle at full lock, u = u_max (a root for brentq)')
+    f = lambda phi: (np.sin(phi) / (p.trailers[0].L + p.M * np.cos(phi)) ) - p.u_max
+    angle = brentq(f, 0, np.pi/2)
+    return angle
 
 
 def discrete_linear_model(p: Truck, d: int, ds: float) -> tuple[np.ndarray, np.ndarray]:
