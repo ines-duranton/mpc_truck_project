@@ -50,7 +50,16 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     x = (y, theta, phi_1, ..., phi_n). The filters, the scripts and the tests use it unless they
     are given another."""
     # TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter
-    raise NotImplementedError('TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter')
+    if kind=="linear":
+        nx=2+len(p.trailers) #si on fait le bonus, sinon 3
+        N=30
+        Q=np.diag([1.0]+[100.0]*(nx-1))
+        R=np.eye(1)
+        #angle_lim=30
+        return Tuning (N, Q, R)
+
+    else:
+        raise NotImplementedError('TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter')
 
 
 @dataclass
@@ -85,10 +94,19 @@ def linear_setup(
     tuning = default_tuning("linear", p) if tuning is None else tuning
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
     # TODO: X: linear corner rows within width / 2 - margin, and |theta|, |phi_i| <= LIN_LIM
-    raise NotImplementedError('TODO: X: linear corner rows within width / 2 - margin, and |theta|, |phi_i| <= LIN_LIM')
+    n=len(A)
+    distmax=width/2 -margin
+    angles = np.eye(n)[1:]
+    H= np.vstack ([C, -C, angles, -angles])
+    h= np.concatenate([distmax -c0, distmax+c0, np.full(2 * (n - 1), LIN_LIM)])
+    X=Polyhedron.from_Hrep(H,h)
+
     K = lqr(A, B, tuning.Q, tuning.R)
     # TODO: Xf: maximal invariant set of A + B K in X and |K x| <= u_max
-    raise NotImplementedError('TODO: Xf: maximal invariant set of A + B K in X and |K x| <= u_max')
+    Hu=np.vstack([X.A, K, -K])
+    hu=np.concatenate([X.b, [p.u_max, p.u_max]])
+    Xf=max_invariant_set(A+B@K, Polyhedron.from_Hrep(Hu, hu))
+    return LinearSetup(A, B, K, X, Xf)
 
 
 def lqr(A: np.ndarray, B: np.ndarray, Q: np.ndarray, R: np.ndarray) -> np.ndarray:
@@ -233,9 +251,16 @@ class LinearFilter:
         X, U = cp.Variable((N + 1, nx), name="x"), cp.Variable((N, 1), name="u")
         x0, u_D = cp.Parameter(nx, name="x0"), cp.Parameter(name="u_D")
         # TODO: constraints: x_0, the linear dynamics, x_k in X (k >= 1), x_N in Xf, |u_k| <= u_max
-        raise NotImplementedError('TODO: constraints: x_0, the linear dynamics, x_k in X (k >= 1), x_N in Xf, |u_k| <= u_max')
+        constraints =[
+            X[0]==x0,
+            X[1:]==X[:-1]@lin.A.T + U@lin.B.T,
+            cp.abs(U)<=km,
+            lin.Xf.A@X[N]<=lin.Xf.b,
+        ]
+        constraints +=[lin.X.A@X[k]<=lin.X.b for k in range (1,N)]
         # TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2
-        raise NotImplementedError('TODO: cost: (u_0 - u_D)^2 + EPS * sum_k u_k^2')
+        cost=cp.square(U[0,0]-u_D)+EPS*cp.sum_squares(U)
+        
         self.U, self.x0, self.u_D = U, x0, u_D
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
 
