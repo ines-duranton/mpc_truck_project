@@ -60,9 +60,9 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
     elif kind=="tube":
         nx=2+len(p.trailers)
         N=40
-        Q=np.eye(3)
+        Q=np.diag([1.0]+[100.0]*(nx-1))
         R=np.eye(1)
-        angle_lim=np.deg2rad(15.0)
+        angle_lim=np.deg2rad(21.0)
         return Tuning (N,Q,R,angle_lim)
     else:
         raise NotImplementedError('TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter')
