@@ -253,4 +253,18 @@ def linearization_error(
     """
     (A, B), (C, c0) = discrete_linear_model(p, d, ds), linear_corners(p)
     # TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model
-    raise NotImplementedError('TODO: sample the angles and u on the grid, compare one exact step (advance) and the corners with the linear model')
+    nx=len(A)
+    state_grid=np.linspace(-angle_lim, angle_lim, n)
+    input_grid=np.linspace(-p.u_max, p.u_max, n)
+    #combination:
+    grid=np.meshgrid(*([state_grid]*(nx-1)+[input_grid]), indexing="ij")
+    #add py=0 and px=0
+    u=grid[-1].ravel()
+    x=np.vstack([np.zeros(u.size)]+[g.ravel() for g in grid[:-1]])
+    xfull=np.vstack([np.zeros(u.size),x])
+    #state error= advance-predicted model
+    w=advance(xfull ,u,d,ds,p)[1:]-(A@x+B@u[None])
+    #same thing for corners
+    r=corners(xfull,p)[:,1]-(C@x+c0[:,None])
+    return np.abs(w).max(axis=1), r.min(axis=1), r.max(axis=1)
+
