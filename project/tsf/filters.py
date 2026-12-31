@@ -318,7 +318,17 @@ class TubeFilter:
         Z, V = cp.Variable((N + 1, nx), name="z"), cp.Variable((N, 1), name="v")
         x0, u_D = cp.Parameter(nx, name="x0"), cp.Parameter(name="u_D")
         # TODO: tube MPC: x_0 - z_0 in E, z_k in X_tilde, z_N in Xf_tilde, |v_k| <= u_tilde, applied input u_0 = v_0 + K_e (x_0 - z_0)
-        raise NotImplementedError('TODO: tube MPC: x_0 - z_0 in E, z_k in X_tilde, z_N in Xf_tilde, |v_k| <= u_tilde, applied input u_0 = v_0 + K_e (x_0 - z_0)')
+        e0= x0-Z[0]
+        u0= V[0,0] +tube.K_e[0]@e0
+        constraints= [
+            tube.E.A@e0<=tube.E.b ,
+            Z[1:]==Z[:-1]@tube.A.T + V@tube.B.T ,
+            cp.abs(V)<=tube.u_tilde ,
+            tube.Xf_tilde.A@Z[N] <=tube.Xf_tilde.b ,
+        ]
+        constraints += [tube.X_tilde.A @ Z[k] <= tube.X_tilde.b for k in range(N)]
+        cost = cp.square(u0 - u_D) + EPS * cp.sum_squares(V)
+        
         self.Z, self.V, self.x0, self.u_D = Z, V, x0, u_D
         self.problem = cp.Problem(cp.Minimize(cost), constraints)
         self.spread = np.array([lp_max(e, tube.E.A, tube.E.b) for e in np.eye(nx)])  # E is symmetric
