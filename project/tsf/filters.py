@@ -55,9 +55,15 @@ def default_tuning(kind: str, p: Truck) -> Tuning:
         N=30
         Q=np.diag([1.0]+[100.0]*(nx-1))
         R=np.eye(1)
-        #angle_lim=30
         return Tuning (N, Q, R)
 
+    elif kind=="tube":
+        nx=2+len(p.trailers)
+        N=40
+        Q=np.eye(3)
+        R=np.eye(1)
+        angle_lim=np.deg2rad(15.0)
+        return Tuning (N,Q,R,angle_lim)
     else:
         raise NotImplementedError('TODO: horizon N, LQR weights Q (3 x 3) and R (1 x 1), and angle_lim (tube and nonlinear filters) of each filter')
 
@@ -225,7 +231,22 @@ def tube_setup(
     terminal = default_tuning("linear", p)
     K, K_e = lqr(A, B, terminal.Q, terminal.R), lqr(A, B, tuning.Q, tuning.R)
     # TODO: E (robust_error_set of A + B K_e in the directions of X and of +-K_e), X_tilde = X - E, u_tilde = u_max - max over e in E of |K_e e|, and Xf_tilde: maximal invariant set of A + B K in X_tilde and |K z| <= u_tilde
-    raise NotImplementedError('TODO: E (robust_error_set of A + B K_e in the directions of X and of +-K_e), X_tilde = X - E, u_tilde = u_max - max over e in E of |K_e e|, and Xf_tilde: maximal invariant set of A + B K in X_tilde and |K z| <= u_tilde')
+    #i
+    #directions:
+    D=np.vstack([X.A, K_e, -K_e])
+    #tube:
+    E=robust_error_set (A+B@K_e, W, D)
+    #ii
+    X_tilde=tighten(X,E)
+    u_tilde = p.u_max - max(lp_max(K_e[0], E.A, E.b), lp_max(-K_e[0], E.A, E.b))
+    if X_tilde.is_empty or u_tilde <= 0:
+        raise ValueError("tube too large: nothing left after tightening")
+    #iii
+    H = np.vstack([X_tilde.A, K, -K])
+    h = np.concatenate([X_tilde.b, [u_tilde, u_tilde]])
+    Xf_tilde = max_invariant_set(A + B @ K, Polyhedron.from_Hrep(H, h))
+    #iv
+    return TubeSetup(A, B, K, K_e, W, E, X_tilde, u_tilde, Xf_tilde)
 
 
 def align(theta: float) -> tuple[float, float]:
